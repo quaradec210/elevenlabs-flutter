@@ -68,6 +68,7 @@ class LiveKitManager {
       _eventsListener!
         ..on<RoomConnectedEvent>((event) {
           _stateStreamController.add(ConnectionState.connected);
+          unawaited(_primeRemoteAudioPlayback());
         })
         ..on<RoomDisconnectedEvent>((event) {
           _stateStreamController.add(ConnectionState.disconnected);
@@ -125,12 +126,12 @@ class LiveKitManager {
       // Connect to LiveKit server
       await _room!.connect(serverUrl, token);
 
-      // Enable speakerphone on Android
+      // NOOBLI: Earpiece by default; host app toggles speaker when the user asks.
       try {
-        await Hardware.instance.setSpeakerphoneOn(true);
+        await Hardware.instance.setSpeakerphoneOn(false);
       } catch (e) {
         _dataStreamController.addError(
-          Exception('Could not enable speakerphone: $e'),
+          Exception('Could not set speakerphone routing: $e'),
         );
       }
 
@@ -143,6 +144,9 @@ class LiveKitManager {
           autoGainControl: true,
         ),
       );
+
+      // NOOBLI: iOS often blocks agent audio until startAudio (clips first_message).
+      await _primeRemoteAudioPlayback();
 
       // Emit room ready event - connection is fully established and ready for messages
       _roomReadyController.add(null);
@@ -180,6 +184,21 @@ class LiveKitManager {
     final currentlyEnabled =
         _room?.localParticipant?.isMicrophoneEnabled() ?? false;
     await _room?.localParticipant?.setMicrophoneEnabled(!currentlyEnabled);
+  }
+
+  /// Unblocks remote agent playback (required on iOS before first_message audio).
+  Future<void> _primeRemoteAudioPlayback() async {
+    final room = _room;
+    if (room == null) return;
+    try {
+      if (!room.canPlaybackAudio) {
+        await room.startAudio();
+      }
+    } catch (e) {
+      _dataStreamController.addError(
+        Exception('Failed to prime remote audio playback: $e'),
+      );
+    }
   }
 
   /// Handles speaking state changes with debouncing to prevent flickering
