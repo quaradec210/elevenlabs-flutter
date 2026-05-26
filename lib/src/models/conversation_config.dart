@@ -1,3 +1,7 @@
+// NOOBLI FIX: Patched prompt serialization and TTS null fields. Monitor
+// https://github.com/elevenlabs/elevenlabs-flutter for upstream fix. When fixed,
+// switch back to pub.dev package.
+
 /// Configuration for starting a conversation
 class ConversationConfig {
   /// Public agent ID (for public agents)
@@ -97,8 +101,13 @@ class AgentOverrides {
   Map<String, dynamic> toJson() {
     return {
       if (firstMessage != null) 'first_message': firstMessage,
-      if (prompt != null) 'prompt': prompt,
-      if (llm != null) 'llm': llm,
+      if (prompt != null)
+        'prompt': {
+          'prompt': prompt,
+          if (llm != null) 'llm': llm,
+        }
+      else if (llm != null)
+        'prompt': {'llm': llm},
       if (temperature != null) 'temperature': temperature,
       if (maxTokens != null) 'max_tokens': maxTokens,
       if (language != null) 'language': language,

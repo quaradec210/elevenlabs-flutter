@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:elevenlabs_agents/elevenlabs_agents.dart';
+import 'package:elevenlabs_agents/src/utils/overrides.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -494,8 +495,9 @@ void main() {
 
       final json = overrides.toJson();
       expect(json['agent']['first_message'], 'Welcome!');
-      expect(json['agent']['prompt'], 'Be helpful');
-      expect(json['agent']['llm'], 'gpt-4');
+      expect(json['agent']['prompt'], isA<Map>());
+      expect(json['agent']['prompt']['prompt'], 'Be helpful');
+      expect(json['agent']['prompt']['llm'], 'gpt-4');
       expect(json['agent']['temperature'], 0.8);
       expect(json['agent']['max_tokens'], 1000);
       expect(json['agent']['language'], 'en');
@@ -520,6 +522,46 @@ void main() {
       expect(json['tts']['similarity_boost'], 0.7);
       expect(json['tts']['style'], 0.5);
       expect(json['tts']['use_speaker_boost'], true);
+    });
+
+    test('constructOverrides nests agent.prompt for ConvAI wire format', () {
+      final message = constructOverrides(
+        ConversationConfig(
+          userId: 'user-1',
+          overrides: ConversationOverrides(
+            agent: AgentOverrides(
+              prompt: 'You are helpful.',
+              firstMessage: 'Hi!',
+              language: 'en',
+            ),
+            tts: TtsOverrides(voiceId: 'voice_abc'),
+          ),
+        ),
+      );
+
+      final configOverride =
+          message['conversation_config_override'] as Map<String, dynamic>;
+      final agent = configOverride['agent'] as Map<String, dynamic>;
+      final prompt = agent['prompt'] as Map<String, dynamic>;
+      expect(prompt['prompt'], 'You are helpful.');
+      final tts = configOverride['tts'] as Map<String, dynamic>;
+      expect(tts.keys, ['voice_id']);
+    });
+
+    test('constructOverrides omits empty TTS voice_id', () {
+      final message = constructOverrides(
+        ConversationConfig(
+          overrides: ConversationOverrides(
+            tts: TtsOverrides(voiceId: '  '),
+          ),
+        ),
+      );
+      final raw = message['conversation_config_override'];
+      if (raw is Map<String, dynamic>) {
+        expect(raw.containsKey('tts'), isFalse);
+      } else {
+        expect(raw, isNull);
+      }
     });
 
     test('serializes conversation settings correctly', () {
