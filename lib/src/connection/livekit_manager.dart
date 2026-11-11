@@ -178,14 +178,21 @@ class LiveKitManager {
 
   /// Sets the microphone mute state.
   ///
-  /// [setMicrophoneEnabled] is enough on iOS: stopping the track stops the
-  /// capturer. On Android the WebRTC track stop only disables the track, so
-  /// the shared audio capturer keeps sending. Unpublish the mic so the
-  /// sender is removed. Unmute publishes a new track.
+  /// On iOS the capturer stays running. Mute and unmute only disable and
+  /// re-enable the track, so neither restarts the microphone. On Android
+  /// stopping the WebRTC track does not stop the shared capturer, so the
+  /// mic is unpublished and a new track is published on unmute.
   Future<void> setMicMuted(bool muted) async {
     final participant = _room?.localParticipant;
     if (participant == null) return;
-    await participant.setMicrophoneEnabled(!muted);
+    final keepIosCapture =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    await participant.setMicrophoneEnabled(
+      !muted,
+      audioCaptureOptions: keepIosCapture
+          ? const AudioCaptureOptions(stopAudioCaptureOnMute: false)
+          : null,
+    );
     if (muted) await _unpublishAndroidMicrophone(participant);
   }
 
