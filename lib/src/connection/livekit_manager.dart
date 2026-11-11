@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 /// Manages LiveKit Room connection and audio tracks
@@ -174,16 +176,35 @@ class LiveKitManager {
     }
   }
 
-  /// Sets the microphone mute state
+  /// Sets the microphone mute state.
+  ///
+  /// [setMicrophoneEnabled] is enough on iOS: stopping the track stops the
+  /// capturer. On Android the WebRTC track stop only disables the track, so
+  /// the shared audio capturer keeps sending. Unpublish the mic so the
+  /// sender is removed. Unmute publishes a new track.
   Future<void> setMicMuted(bool muted) async {
-    await _room?.localParticipant?.setMicrophoneEnabled(!muted);
+    final participant = _room?.localParticipant;
+    if (participant == null) return;
+    await participant.setMicrophoneEnabled(!muted);
+    if (muted) await _unpublishAndroidMicrophone(participant);
   }
 
   /// Toggles the microphone mute state
   Future<void> toggleMute() async {
     final currentlyEnabled =
         _room?.localParticipant?.isMicrophoneEnabled() ?? false;
-    await _room?.localParticipant?.setMicrophoneEnabled(!currentlyEnabled);
+    await setMicMuted(currentlyEnabled);
+  }
+
+  Future<void> _unpublishAndroidMicrophone(LocalParticipant participant) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final sids = participant.audioTrackPublications
+        .where((publication) => publication.source == TrackSource.microphone)
+        .map((publication) => publication.sid)
+        .toList(growable: false);
+    for (final sid in sids) {
+      await participant.removePublishedTrack(sid);
+    }
   }
 
   /// Unblocks remote agent playback (required on iOS before first_message audio).
